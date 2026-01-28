@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tea Time Ticking - British Time Game</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    
+    <!-- Babel (untuk memproses JSX) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Google Fonts (Optional for British vibe) -->
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+    <!-- Noto Sans font for IPA support -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Roboto', sans-serif; }
+        .font-serif { font-family: 'Playfair Display', serif; }
+        .font-ipa { font-family: 'Noto Sans', sans-serif; }
+        
+        @keyframes fade-in {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fade-in 0.5s ease-out forwards; }
+        
+        @keyframes bounce-in {
+            0% { transform: scale(0.8); opacity: 0; }
+            50% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+        .animate-bounce-in { animation: bounce-in 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- ICON COMPONENTS (Local SVG replacements for Lucide) ---
+        const Clock = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+        );
+        const Volume2 = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+        );
+        const RotateCcw = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+        );
+        const GraduationCap = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
+        );
+        const Play = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+        );
+        const CheckCircle = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+        );
+        const XCircle = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+        );
+        const Trophy = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M8 21h8M12 17v4M7 4h10M17 4v6a5 5 0 1 1-10 0V4M3 6h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H3m16 0h2a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2"></path></svg>
+        );
+
+        // --- MAIN APPLICATION LOGIC ---
+
+        function App() {
+            const [mode, setMode] = useState('menu'); // 'menu', 'quiz', 'practice'
+            const [currentTime, setCurrentTime] = useState({ hour: 9, minute: 0 });
+            const [options, setOptions] = useState([]);
+            const [score, setScore] = useState(0);
+            const [totalQuestions, setTotalQuestions] = useState(0);
+            const [feedback, setFeedback] = useState(null); // 'correct', 'wrong', or null
+            const [revealed, setRevealed] = useState(false); // For Practice mode
+
+            // Helper: Convert Number to Words
+            const numToWords = (n) => {
+                const numbers = [
+                "twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", 
+                "eleven", "twelve", "thirteen", "fourteen", "quarter", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+                "twenty-one", "twenty-two", "twenty-three", "twenty-four", "twenty-five", "twenty-six", "twenty-seven", "twenty-eight", "twenty-nine", "half"
+                ];
+                return numbers[n];
+            };
+
+            // Helper: Convert Number to IPA (British RP)
+            const numToIPA = (n) => {
+                const ipaMap = [
+                    "twelv", // 0 (maps to 12 effectively in mod logic usually, or handled separately)
+                    "wʌn", "tuː", "θriː", "fɔː", "faɪv", "sɪks", "ˈsev.ən", "eɪt", "naɪn", "ten", 
+                    "ɪˈlev.ən", "twelv", "θɜːˈtiːn", "fɔːˈtiːn", "ˈkwɔː.tə", "sɪkˈstiːn", "sev.ənˈtiːn", "eɪˈtiːn", "naɪnˈtiːn", "ˈtwen.ti",
+                    "ˈtwen.ti wʌn", "ˈtwen.ti tuː", "ˈtwen.ti θriː", "ˈtwen.ti fɔː", "ˈtwen.ti faɪv", "ˈtwen.ti sɪks", "ˈtwen.ti ˈsev.ən", "ˈtwen.ti eɪt", "ˈtwen.ti naɪn", "hɑːf"
+                ];
+                return ipaMap[n];
+            };
+
+            // Core Logic: Get British Time String
+            const getBritishTime = (h, m) => {
+                let hour = h % 12;
+                if (hour === 0) hour = 12;
+                
+                let nextHour = (h + 1) % 12;
+                if (nextHour === 0) nextHour = 12;
+
+                if (m === 0) {
+                    return `${numToWords(hour)} o'clock`;
+                } else if (m === 15) {
+                    return `Quarter past ${numToWords(hour)}`;
+                } else if (m === 30) {
+                    return `Half past ${numToWords(hour)}`;
+                } else if (m === 45) {
+                    return `Quarter to ${numToWords(nextHour)}`;
+                } else if (m < 30) {
+                    return `${numToWords(m)} past ${numToWords(hour)}`;
+                } else {
+                    const diff = 60 - m;
+                    return `${numToWords(diff)} to ${numToWords(nextHour)}`;
+                }
+            };
+
+            // New Logic: Get British Time IPA String
+            const getBritishIPA = (h, m) => {
+                let hour = h % 12;
+                if (hour === 0) hour = 12; // Index 12 in array
+                
+                let nextHour = (h + 1) % 12;
+                if (nextHour === 0) nextHour = 12;
+
+                const oclock = "əˈklɒk";
+                const past = "pɑːst";
+                const to = "tuː";
+
+                if (m === 0) {
+                    return `/${numToIPA(hour)} ${oclock}/`;
+                } else if (m === 15) {
+                    return `/${numToIPA(15)} ${past} ${numToIPA(hour)}/`;
+                } else if (m === 30) {
+                    return `/${numToIPA(30)} ${past} ${numToIPA(hour)}/`;
+                } else if (m === 45) {
+                    return `/${numToIPA(15)} ${to} ${numToIPA(nextHour)}/`;
+                } else if (m < 30) {
+                    return `/${numToIPA(m)} ${past} ${numToIPA(hour)}/`;
+                } else {
+                    const diff = 60 - m;
+                    return `/${numToIPA(diff)} ${to} ${numToIPA(nextHour)}/`;
+                }
+            };
+
+            const generateRandomTime = () => {
+                const h = Math.floor(Math.random() * 12) + 1; 
+                const m = Math.floor(Math.random() * 12) * 5; 
+                const isAm = Math.random() > 0.5;
+                return { hour: h, minute: m, isAm };
+            };
+
+            const generateOptions = (correctH, correctM) => {
+                const correctAns = getBritishTime(correctH, correctM);
+                let opts = [correctAns];
+
+                while (opts.length < 4) {
+                    const fakeH = Math.floor(Math.random() * 12) + 1;
+                    const fakeM = Math.floor(Math.random() * 12) * 5;
+                    const fakeAns = getBritishTime(fakeH, fakeM);
+                    if (!opts.includes(fakeAns)) {
+                        opts.push(fakeAns);
+                    }
+                }
+                return opts.sort(() => Math.random() - 0.5);
+            };
+
+            const startNewRound = () => {
+                const time = generateRandomTime();
+                setCurrentTime(time);
+                setRevealed(false);
+                setFeedback(null);
+                
+                if (mode === 'quiz') {
+                    const opts = generateOptions(time.hour, time.minute);
+                    setOptions(opts);
+                }
+            };
+
+            const speakText = (text) => {
+                if ('speechSynthesis' in window) {
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    utterance.lang = 'en-GB';
+                    utterance.rate = 0.9;
+                    window.speechSynthesis.speak(utterance);
+                }
+            };
+
+            const handleOptionClick = (selectedOption) => {
+                if (feedback) return;
+
+                const correctAnswer = getBritishTime(currentTime.hour, currentTime.minute);
+                setTotalQuestions(prev => prev + 1);
+
+                if (selectedOption === correctAnswer) {
+                    setScore(prev => prev + 1);
+                    setFeedback('correct');
+                    speakText("Correct! " + correctAnswer);
+                } else {
+                    setFeedback('wrong');
+                    speakText("Oh no. It is " + correctAnswer);
+                }
+            };
+
+            useEffect(() => {
+                if (mode !== 'menu') {
+                    startNewRound();
+                }
+            }, [mode]);
+
+            const formatDigital = (t) => {
+                const hStr = t.hour.toString().padStart(2, '0');
+                const mStr = t.minute.toString().padStart(2, '0');
+                const suffix = t.isAm ? 'AM' : 'PM';
+                return `${hStr}:${mStr} ${suffix}`;
+            };
+
+            const MenuScreen = () => (
+                <div className="flex flex-col items-center justify-center h-full space-y-8 p-6 text-center animate-fade-in py-20">
+                    <div className="bg-white p-6 rounded-full shadow-xl border-4 border-red-700">
+                        <Clock size={80} className="text-blue-900" />
+                    </div>
+                    <h1 className="text-5xl font-bold font-serif text-white drop-shadow-md">
+                        Tea Time Ticking
+                    </h1>
+                    <p className="text-blue-100 text-lg max-w-md">
+                        Belajar membaca jam dalam gaya British English. Pilih mode permainanmu!
+                    </p>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-md">
+                        <button 
+                        onClick={() => { setScore(0); setTotalQuestions(0); setMode('quiz'); }}
+                        className="group relative flex flex-col items-center p-6 bg-white rounded-2xl shadow-lg hover:shadow-2xl hover:scale-105 transition-all duration-300 border-b-8 border-red-700 active:border-b-0 active:translate-y-2 cursor-pointer"
+                        >
+                        <Trophy className="w-12 h-12 text-yellow-500 mb-3" />
+                        <span className="text-xl font-bold text-gray-800">Mode Kuis</span>
+                        <span className="text-sm text-gray-500 mt-1">Skor & Tantangan</span>
+                        </button>
+
+                        <button 
+                        onClick={() => { setMode('practice'); }}
+                        className="group relative flex flex-col items-center p-6 bg-white rounded-2xl shadow-lg hover:shadow-2xl hover:scale-105 transition-all duration-300 border-b-8 border-blue-800 active:border-b-0 active:translate-y-2 cursor-pointer"
+                        >
+                        <GraduationCap className="w-12 h-12 text-blue-900 mb-3" />
+                        <span className="text-xl font-bold text-gray-800">Mode Guru</span>
+                        <span className="text-sm text-gray-500 mt-1">Flashcard & Latihan</span>
+                        </button>
+                    </div>
+                </div>
+            );
+
+            const GameArea = () => {
+                const correctAns = getBritishTime(currentTime.hour, currentTime.minute);
+                const correctIPA = getBritishIPA(currentTime.hour, currentTime.minute);
+
+                return (
+                <div className="w-full max-w-2xl mx-auto p-4 flex flex-col items-center animate-fade-in pt-10">
+                    {/* Header Bar */}
+                    <div className="w-full flex justify-between items-center mb-6 bg-white/10 backdrop-blur-md p-4 rounded-xl text-white">
+                    <button onClick={() => setMode('menu')} className="flex items-center hover:text-red-300 transition">
+                        <RotateCcw size={20} className="mr-2" /> Menu
+                    </button>
+                    <div className="font-serif text-xl font-bold tracking-wider">
+                        {mode === 'quiz' ? 'QUIZ MODE' : 'TEACHER MODE'}
+                    </div>
+                    {mode === 'quiz' && (
+                        <div className="bg-white/20 px-4 py-1 rounded-full font-mono">
+                        Score: {score}/{totalQuestions}
+                        </div>
+                    )}
+                    </div>
+
+                    {/* The Clock Card */}
+                    <div className="bg-white rounded-3xl shadow-2xl p-8 w-full flex flex-col items-center border-8 border-double border-blue-900 mb-8 relative overflow-hidden">
+                    
+                    {/* Decorative Corner Flags */}
+                    <div className="absolute top-0 left-0 w-16 h-16 bg-red-600 -translate-x-8 -translate-y-8 rotate-45"></div>
+                    <div className="absolute top-0 right-0 w-16 h-16 bg-red-600 translate-x-8 -translate-y-8 rotate-45"></div>
+                    
+                    <div className="text-gray-400 text-sm font-bold tracking-widest uppercase mb-2">Current Time</div>
+                    
+                    {/* Digital Display */}
+                    <div className="bg-gray-900 text-green-400 font-mono text-6xl md:text-7xl px-8 py-4 rounded-lg shadow-inner border-4 border-gray-700 tracking-widest mb-6">
+                        {formatDigital(currentTime)}
+                    </div>
+
+                    {/* Mode Specific Content */}
+                    {mode === 'practice' ? (
+                        <div className="w-full flex flex-col items-center space-y-4">
+                        {revealed ? (
+                            <div className="flex flex-col items-center animate-bounce-in w-full">
+                                <div className="text-center mb-4">
+                                    <p className="text-3xl md:text-4xl font-serif text-blue-900 font-bold mb-1">
+                                        {correctAns}
+                                    </p>
+                                    <p className="text-xl text-gray-500 font-ipa tracking-wide">
+                                        {correctIPA}
+                                    </p>
+                                </div>
+                                <button 
+                                    onClick={() => speakText(correctAns)}
+                                    className="flex items-center space-x-2 bg-blue-100 text-blue-800 px-4 py-2 rounded-full hover:bg-blue-200 transition"
+                                >
+                                    <Volume2 size={20} />
+                                    <span>Dengarkan</span>
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="h-28 flex items-center justify-center text-gray-400 italic">
+                            (Klik tombol mata untuk melihat jawaban)
+                            </div>
+                        )}
+                        
+                        <div className="flex space-x-4 mt-4 w-full">
+                            <button 
+                            onClick={() => {
+                                if (!revealed) {
+                                    setRevealed(true);
+                                    speakText(correctAns);
+                                } else {
+                                    setRevealed(false);
+                                }
+                            }}
+                            className="flex-1 bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-6 rounded-xl transition shadow-md border-b-4 border-yellow-700 active:border-b-0 active:translate-y-1"
+                            >
+                            {revealed ? 'Sembunyikan' : 'Lihat Jawaban'}
+                            </button>
+                            <button 
+                            onClick={startNewRound}
+                            className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl transition shadow-md border-b-4 border-blue-800 active:border-b-0 active:translate-y-1"
+                            >
+                            Jam Berikutnya
+                            </button>
+                        </div>
+                        </div>
+                    ) : (
+                        // QUIZ MODE
+                        <div className="w-full">
+                        {feedback ? (
+                            <div className="text-center mb-6 animate-fade-in">
+                            {feedback === 'correct' ? (
+                                <div className="flex flex-col items-center text-green-600">
+                                    <CheckCircle size={48} className="mb-2" />
+                                    <span className="text-2xl font-bold">Excellent!</span>
+                                    <p className="text-gray-800 font-serif text-xl mt-1">{correctAns}</p>
+                                    <p className="text-gray-500 font-ipa mt-1">{correctIPA}</p>
+                                </div>
+                            ) : (
+                                <div className="flex flex-col items-center text-red-600">
+                                    <XCircle size={48} className="mb-2" />
+                                    <span className="text-2xl font-bold">Bloody Hell! Wrong one.</span>
+                                    <div className="mt-2 bg-red-50 p-4 rounded-lg border border-red-100">
+                                        <p className="text-gray-600 text-sm">Jawaban yang benar:</p>
+                                        <p className="text-red-800 font-serif text-xl font-bold">{correctAns}</p>
+                                        <p className="text-gray-500 font-ipa mt-1">{correctIPA}</p>
+                                    </div>
+                                </div>
+                            )}
+                            <button 
+                                onClick={startNewRound}
+                                className="mt-6 bg-blue-900 text-white px-8 py-3 rounded-full font-bold shadow-lg hover:bg-blue-800 transition flex items-center mx-auto"
+                            >
+                                Soal Selanjutnya <Play size={16} className="ml-2 fill-current" />
+                            </button>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full mt-4">
+                            {options.map((opt, idx) => (
+                                <button
+                                key={idx}
+                                onClick={() => handleOptionClick(opt)}
+                                className="p-4 bg-gray-50 border-2 border-gray-200 rounded-xl hover:bg-blue-50 hover:border-blue-300 text-blue-900 font-medium text-lg transition duration-200 text-center shadow-sm"
+                                >
+                                {opt}
+                                </button>
+                            ))}
+                            </div>
+                        )}
+                        </div>
+                    )}
+                    </div>
+                    
+                    {/* Footer Hint */}
+                    <div className="text-blue-200 text-sm text-center font-light italic">
+                    Tip: Gunakan "Past" untuk menit 1-30, dan "To" untuk menit 31-59.
+                    </div>
+                </div>
+                );
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-900 flex flex-col font-sans">
+                {/* Dynamic Background Pattern */}
+                <div className="fixed inset-0 opacity-10 pointer-events-none">
+                    <svg width="100%" height="100%">
+                        <pattern id="pattern-circles" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse">
+                        <circle cx="20" cy="20" r="2" className="text-white" fill="currentColor" />
+                        </pattern>
+                        <rect x="0" y="0" width="100%" height="100%" fill="url(#pattern-circles)" />
+                    </svg>
+                </div>
+                
+                {/* Decorative Stripe */}
+                <div className="fixed top-0 left-0 w-full h-2 bg-gradient-to-r from-blue-800 via-white to-red-700 z-50"></div>
+
+                <div className="relative z-10 flex-grow flex flex-col">
+                    {mode === 'menu' ? <MenuScreen /> : <GameArea />}
+                </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
+
